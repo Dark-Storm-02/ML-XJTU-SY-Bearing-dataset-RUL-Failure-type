@@ -1,0 +1,16 @@
+ipykernel
+kagglehub
+seaborn
+numpy>=1.26
+pandas>=2.1
+scipy>=1.11
+scikit-learn>=1.4
+statsmodels>=0.14
+xgboost>=2.0
+torch>=2.2
+matplotlib>=3.8
+joblib>=1.3
+streamlit>=1.50
+plotly>=5.20
+nbformat
+jupyter
