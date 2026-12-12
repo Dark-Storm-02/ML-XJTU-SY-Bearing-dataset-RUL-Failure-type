@@ -1,0 +1,16 @@
+{
+  "rul": {
+    "model": "ANN",
+    "reasons": [
+      "ANN has the highest effectiveness score (100.0).",
+      "No simpler model qualifies, so it is kept."
+    ]
+  },
+  "failure": {
+    "model": "ANN",
+    "reasons": [
+      "ANN has the highest effectiveness score (100.0).",
+      "No simpler model qualifies, so it is kept."
+    ]
+  }
+}

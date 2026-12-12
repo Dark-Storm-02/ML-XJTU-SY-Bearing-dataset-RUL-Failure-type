@@ -1,0 +1,94 @@
+{
+  "rul_model": "ANN",
+  "failure_model": "ANN",
+  "classes": [
+    "outer race",
+    "inner race",
+    "cage"
+  ],
+  "rul_features": [
+    "log_rms_h",
+    "log_rms_v",
+    "log_kurtosis_h",
+    "log_kurtosis_v",
+    "roll_mean",
+    "roll_slope",
+    "t_since_onset"
+  ],
+  "failure_features": [
+    "log_rms_h",
+    "log_rms_v",
+    "log_kurtosis_h",
+    "log_kurtosis_v",
+    "log_crest_h",
+    "log_crest_v",
+    "hv_ratio",
+    "rm_log_rms_h",
+    "rm_log_rms_v",
+    "rm_log_kurtosis_h",
+    "rm_log_kurtosis_v",
+    "rm_log_crest_h",
+    "rm_log_crest_v",
+    "rm_hv_ratio"
+  ],
+  "onset_rule": {
+    "baseline_min": 20,
+    "consecutive_min": 5,
+    "sigma": 3
+  },
+  "trained_on": {
+    "rul_bearings": [
+      "Bearing1_1",
+      "Bearing1_2",
+      "Bearing1_3",
+      "Bearing1_4",
+      "Bearing1_5",
+      "Bearing2_1",
+      "Bearing2_2",
+      "Bearing2_3",
+      "Bearing2_4",
+      "Bearing2_5",
+      "Bearing3_1",
+      "Bearing3_2",
+      "Bearing3_3",
+      "Bearing3_4",
+      "Bearing3_5"
+    ],
+    "failure_bearings": [
+      "Bearing1_1",
+      "Bearing1_2",
+      "Bearing1_3",
+      "Bearing1_4",
+      "Bearing2_1",
+      "Bearing2_2",
+      "Bearing2_3",
+      "Bearing2_4",
+      "Bearing2_5",
+      "Bearing3_1",
+      "Bearing3_3",
+      "Bearing3_4",
+      "Bearing3_5"
+    ]
+  },
+  "cv_scores": {
+    "rul": {
+      "RMSE": 0.134,
+      "MAE": 0.1144,
+      "R2": 0.5724,
+      "CRA": 0.5264,
+      "PHM_score": 0.3739,
+      "train_time_s": 71.9,
+      "effectiveness": 100.0
+    },
+    "failure": {
+      "macro_F1": 0.6626,
+      "balanced_accuracy": 0.6599,
+      "macro_precision": 0.6726,
+      "kappa": 0.5205,
+      "ROC_AUC": 0.8598,
+      "vote_accuracy": 0.9167,
+      "train_time_s": 55.9,
+      "effectiveness": 100.0
+    }
+  }
+}
