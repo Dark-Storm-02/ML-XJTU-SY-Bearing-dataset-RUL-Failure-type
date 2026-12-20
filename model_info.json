@@ -76,8 +76,7 @@
       "MAE": 0.1144,
       "R2": 0.5724,
       "CRA": 0.5264,
-      "PHM_score": 0.3739,
-      "train_time_s": 71.9,
+      "train_time_s": 69.5,
       "effectiveness": 100.0
     },
     "failure": {
@@ -87,7 +86,7 @@
       "kappa": 0.5205,
       "ROC_AUC": 0.8598,
       "vote_accuracy": 0.9167,
-      "train_time_s": 55.9,
+      "train_time_s": 54.1,
       "effectiveness": 100.0
     }
   }

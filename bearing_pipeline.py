@@ -1,6 +1,6 @@
 """
 bearing_pipeline.py
-For the XJTU-SY bearing project (ENGR 5930):
+Shared code for the XJTU-SY bearing project (ENGR 5930):
 data preparation, features, all models for both tasks, leave-one-bearing-out (LOBO)
 evaluation, and scoring. Used by Bearing_ML_pipeline.ipynb and app.py so both
 always apply exactly the same steps.
@@ -28,16 +28,15 @@ N_BASE, K_CONSEC, ROLL = 20, 5, 10        # baseline minutes, consecutive exceed
 CLASSES = ['outer race', 'inner race', 'cage']
 FLAGGED = ['Bearing3_5']                  # no healthy baseline: predicted, not scored
 RAW = ['rms_h', 'rms_v', 'kurtosis_h', 'kurtosis_v', 'crest_h', 'crest_v']
-SEQ_FEATS = ['log_rms_h', 'log_rms_v', 'log_kurtosis_h', 'log_kurtosis_v']
-RUL_FEATS = SEQ_FEATS + ['roll_mean', 'roll_slope', 't_since_onset']
+BASE_FEATS = ['log_rms_h', 'log_rms_v', 'log_kurtosis_h', 'log_kurtosis_v']
+RUL_FEATS = BASE_FEATS + ['roll_mean', 'roll_slope', 't_since_onset']
 CLS_BASE = ['log_' + f for f in RAW] + ['hv_ratio']
 CLS_FEATS = CLS_BASE + ['rm_' + f for f in CLS_BASE]
-LSTM_WINDOW = 20
 
 # lower = simpler; used to prefer a simpler model when two score alike
-COMPLEXITY = {'Linear regression': 1, 'Logistic regression': 1, 'Majority class': 0, 'ARIMA': 2, 'VAR': 2,
+COMPLEXITY = {'Linear regression': 1, 'Logistic regression': 1, 'Majority class': 0,
               'Regression tree': 2, 'Classification tree': 2, 'Bagging': 3, 'Random forest': 3,
-              'Gradient boosting': 3, 'XGBoost': 3, 'ANN': 4, 'LSTM': 5}
+              'Gradient boosting': 3, 'XGBoost': 3, 'ANN': 4}
 
 
 # =============================================================== data preparation
@@ -139,63 +138,6 @@ class SklearnRUL:
         return np.clip(self.m.predict(self.sc.transform(test[RUL_FEATS])), 0, 1)
 
 
-class ForecastRUL:
-    """ARIMA(1,1,0)+drift or VAR(1): forecast the health indicator until it crosses the failure threshold."""
-    HIST_PRE = 10
-
-    def __init__(self, kind):
-        self.kind = kind
-
-    def fit(self, train, data):
-        tr = data[data.run_id.isin(train.run_id.unique())]
-        self.thr = tr.groupby('run_id').log_rms_pool.last().median()
-        self.h_max = int(tr[tr.post_onset].groupby('run_id').t_since_onset.max().max())
-        return self
-
-    def _bearing(self, g):
-        from statsmodels.tsa.arima.model import ARIMA
-        from statsmodels.tsa.api import VAR
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore')          # statsmodels convergence messages
-            return self._bearing_loop(g, ARIMA, VAR)
-
-    def _bearing_loop(self, g, ARIMA, VAR):
-        onset = g.onset_idx.iloc[0]
-        hi = g.log_rms_pool.values
-        out = []
-        for i in range(onset, len(g)):
-            if hi[i] >= self.thr:
-                out.append(0); continue
-            start = max(0, onset - self.HIST_PRE)
-            if self.kind == 'ARIMA':
-                s = hi[start:i + 1]
-                try:
-                    path = ARIMA(s, order=(1, 1, 0), trend='t').fit().forecast(self.h_max)
-                except Exception:
-                    path = s[-1] + np.mean(np.diff(s)) * np.arange(1, self.h_max + 1)
-            else:
-                dY = np.diff(g[SEQ_FEATS].values[start:i + 1], axis=0)
-                try:
-                    res = VAR(dY).fit(1)
-                    fd = res.forecast(dY[-res.k_ar:], self.h_max)
-                except Exception:
-                    fd = np.tile(dY.mean(0), (self.h_max, 1))
-                path = hi[i] + np.cumsum(fd[:, :2].mean(1))
-            cross = np.nonzero(path >= self.thr)[0]
-            out.append(cross[0] + 1 if len(cross) else self.h_max)
-        return np.array(out, float)
-
-    def predict(self, test, data):
-        pred = np.zeros(len(test))
-        for b in test.run_id.unique():
-            m = (test.run_id == b).values
-            g = data[data.run_id == b].reset_index(drop=True)
-            minutes = self._bearing(g)
-            idx = test.t_min.values[m] - g.onset_idx.iloc[0]
-            pred[m] = minutes[idx] / test.post_life.values[m]
-        return pred
-
-
 def _torch():
     return torch, nn
 
@@ -209,19 +151,6 @@ class ANNRegressorNet(nn.Module):
 
     def forward(self, x):
         return self.net(x).squeeze(-1)
-
-
-class LSTMRegressorNet(nn.Module):
-    """LSTM(16) over a window of k features -> 1 (linear output)."""
-    def __init__(self, k, hidden=16):
-        super().__init__()
-        self.lstm = nn.LSTM(k, hidden, batch_first=True)
-        self.drop = nn.Dropout(0.1)
-        self.head = nn.Linear(hidden, 1)
-
-    def forward(self, x):
-        out, _ = self.lstm(x)
-        return self.head(self.drop(out[:, -1])).squeeze(-1)
 
 
 class ANNClassifierNet(nn.Module):
@@ -274,12 +203,8 @@ def make_ann_regressor(k):
     return ANNRegressorNet(k)
 
 
-def make_lstm_regressor(k, hidden=16):
-    return LSTMRegressorNet(k, hidden)
-
-
 class NeuralRUL:
-    """ANN (feature vector) or LSTM (20-minute window). Early stopping on 2 training bearings, or a fixed
+    """Feed-forward ANN on the RUL feature vector. Early stopping on 2 training bearings, or a fixed
     number of epochs when fixed_epochs is given (used for the final model trained on every bearing)."""
 
     def __init__(self, kind='ANN', rng=None, seeds=(0, 1, 2), fixed_epochs=None):
@@ -287,21 +212,13 @@ class NeuralRUL:
         self.epochs_used = []
 
     def _X(self, frame, data):
-        if self.kind == 'ANN':
-            return frame[RUL_FEATS].values
-        series = {b: data.loc[data.run_id == b, SEQ_FEATS].values for b in frame.run_id.unique()}
-        return np.stack([series[b][t - LSTM_WINDOW + 1:t + 1] for b, t in zip(frame.run_id, frame.t_min)])
+        return frame[RUL_FEATS].values
 
     def _scale_fit(self, X):
-        if self.kind == 'ANN':
-            self.sc = StandardScaler().fit(X)
-        else:
-            self.sc = StandardScaler().fit(X.reshape(-1, X.shape[-1]))
+        self.sc = StandardScaler().fit(X)
 
     def _scale(self, X):
-        if self.kind == 'ANN':
-            return self.sc.transform(X)
-        return self.sc.transform(X.reshape(-1, X.shape[-1])).reshape(X.shape)
+        return self.sc.transform(X)
 
     def fit(self, train, data):
         torch, _ = _torch()
@@ -318,7 +235,7 @@ class NeuralRUL:
         self.nets = []
         for s in self.seeds:
             torch.manual_seed(s)
-            net = make_ann_regressor(Xf.shape[1]) if self.kind == 'ANN' else make_lstm_regressor(Xf.shape[2])
+            net = make_ann_regressor(Xf.shape[1])
             kw = dict(seed=s)
             if val_rows is not None:
                 kw.update(Xva=Xv, yva=val_rows.rul_norm.values, wva=rul_weights(val_rows.run_id.values))
@@ -339,11 +256,9 @@ class NeuralRUL:
 
 def rul_model_factories():
     from xgboost import XGBRegressor
-    ann_rng, lstm_rng = np.random.RandomState(SEED), np.random.RandomState(SEED)
+    ann_rng = np.random.RandomState(SEED)
     return {
         'Linear regression': lambda: SklearnRUL(LinearRegression),
-        'ARIMA': lambda: ForecastRUL('ARIMA'),
-        'VAR': lambda: ForecastRUL('VAR'),
         'Regression tree': lambda: SklearnRUL(lambda: DecisionTreeRegressor(max_depth=5, min_samples_leaf=20,
                                                                             random_state=SEED)),
         'Bagging': lambda: SklearnRUL(lambda: BaggingRegressor(DecisionTreeRegressor(min_samples_leaf=5),
@@ -359,7 +274,6 @@ def rul_model_factories():
                                                            subsample=0.8, colsample_bytree=0.8,
                                                            random_state=SEED, n_jobs=-1)),
         'ANN': lambda: NeuralRUL('ANN', rng=ann_rng),
-        'LSTM': lambda: NeuralRUL('LSTM', rng=lstm_rng),
     }
 
 
@@ -478,22 +392,13 @@ def cra(y, p, cutoff=0.05):
     return np.sum(w * (1 - np.abs(y - p) / y)) / w.sum()
 
 
-def phm2012_score(y, p, cutoff=0.05):
-    """PHM 2012 challenge score (0-1, higher is better). Over-estimating RUL (late) is penalised harder."""
-    m = y >= cutoff
-    er = 100 * (y[m] - p[m]) / y[m]
-    a = np.where(er <= 0, np.exp(-np.log(0.5) * er / 5), np.exp(np.log(0.5) * er / 20))
-    return a.mean()
-
-
 def rul_per_bearing(frame, pred, name):
     rows = []
     for b in sorted(frame.run_id.unique()):
         m = (frame.run_id == b).values
         y, p = frame.rul_norm.values[m], pred[m]
         rows.append({'model': name, 'bearing': b, 'RMSE': np.sqrt(np.mean((y - p) ** 2)),
-                     'MAE': np.mean(np.abs(y - p)), 'bias': np.mean(p - y), 'CRA': cra(y, p),
-                     'PHM_score': phm2012_score(y, p)})
+                     'MAE': np.mean(np.abs(y - p)), 'bias': np.mean(p - y), 'CRA': cra(y, p)})
     return pd.DataFrame(rows)
 
 
@@ -503,10 +408,10 @@ def rul_metrics(frame, pred, name):
     ev = ~frame.run_id.isin(FLAGGED).values
     r2 = r2_score(frame.rul_norm.values[ev], pred[ev], sample_weight=rul_weights(frame.run_id.values[ev]))
     return {'model': name, 'RMSE': pb.RMSE.median(), 'MAE': pb.MAE.median(), 'R2': r2,
-            'CRA': pb.CRA.median(), 'PHM_score': pb.PHM_score.mean()}
+            'CRA': pb.CRA.median()}
 
 
-RUL_METRIC_DIRECTION = {'RMSE': 'low', 'MAE': 'low', 'R2': 'high', 'CRA': 'high', 'PHM_score': 'high'}
+RUL_METRIC_DIRECTION = {'RMSE': 'low', 'MAE': 'low', 'R2': 'high', 'CRA': 'high'}
 
 
 def cls_metrics(single, P, name):

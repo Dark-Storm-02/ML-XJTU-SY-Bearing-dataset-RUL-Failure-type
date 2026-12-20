@@ -163,10 +163,10 @@ elif page == 'Model comparison':
 
     with t1:
         comparison(R['card_rul'], R['pts_rul'], RUL_M,
-                   {'RMSE': '{:.3f}', 'MAE': '{:.3f}', 'R2': '{:.3f}', 'CRA': '{:.2f}', 'PHM_score': '{:.3f}',
+                   {'RMSE': '{:.3f}', 'MAE': '{:.3f}', 'R2': '{:.3f}', 'CRA': '{:.2f}',
                     'train_time_s': '{:.1f}', 'effectiveness': '{:.1f}'})
         st.caption('RMSE, MAE (median over bearings) and R² are on RUL as a fraction of post-onset life. '
-                   'CRA weights accuracy toward end of life. The PHM 2012 score penalises over-estimating RUL harder.')
+                   'CRA weights accuracy toward end of life.')
         st.subheader('RMSE per held-out bearing')
         rm = R['pb_rul'].pivot(index='model', columns='bearing', values='RMSE').loc[R['card_rul'].index]
         fig = px.imshow(rm.clip(upper=0.5).round(2), text_auto=True, color_continuous_scale='Blues', aspect='auto',
@@ -232,7 +232,7 @@ elif page == 'Bearing explorer':
         fig.update_yaxes(title='RUL / post-onset life', range=[0, 1.5]); fig.update_xaxes(title='minutes since onset')
         st.plotly_chart(style_fig(fig, 380).update_layout(title='Remaining useful life'), width='stretch')
         pbb = R['pb_rul'][(R['pb_rul'].bearing == b) & R['pb_rul'].model.isin(models)].set_index('model')
-        st.dataframe(pbb[['RMSE', 'MAE', 'bias', 'CRA', 'PHM_score']].round(3), width='stretch')
+        st.dataframe(pbb[['RMSE', 'MAE', 'bias', 'CRA']].round(3), width='stretch')
     with c2:
         oc = R['oof_cls'][R['oof_cls'].run_id == b]
         pc = oc[proba_cols(CLS_M)].values
